@@ -1,0 +1,2087 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#1B365D" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="description" content="AASTU Online Clearance Flow System (ClearanceFlow) - SWEG 3109 Group 9 Unified Web Platform" />
+  <title>AASTU ClearanceFlow | Online Student Clearance System</title>
+
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            aastu: {
+              navy: '#1B365D',
+              slate: '#2B5B84',
+              teal: '#1F7A8C',
+              gold: '#C59117',
+              bg: '#F4F7FA',
+              border: '#CBD5E0',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Lucide Icons CDN -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #F4F7FA;
+      color: #1A202C;
+    }
+    /* Custom scrollbar for tables and panels */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #EDF2F7;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #CBD5E0;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #A0AEC0;
+    }
+    /* Print styling for Final Clearance Confirmation Certificate */
+    @media print {
+      body * {
+        visibility: hidden;
+      }
+      #printable-certificate, #printable-certificate * {
+        visibility: visible;
+      }
+      #printable-certificate {
+        position: fixed;
+        left: 0;
+        top: 0;
+        width: 100%;
+        padding: 24px;
+        background: white !important;
+        box-shadow: none !important;
+        border: 2px solid #1B365D !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none"></div>
+
+  <!-- Main Application Root -->
+  <div id="app" class="flex-1 flex flex-col"></div>
+
+  <!-- Reusable Modal Container -->
+  <div id="modal-root" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 overflow-y-auto">
+    <div id="modal-content" class="bg-white rounded-2xl shadow-2xl border border-aastu-border w-full max-w-2xl max-h-[90vh] overflow-y-auto transform transition-all"></div>
+  </div>
+
+  <script>
+    /*************************************************************************
+     * 1. PWA MANIFEST & ONLINE/OFFLINE SUPPORT
+     *************************************************************************/
+    (function initPWA() {
+      try {
+        const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128" rx="24" fill="#1B365D"/><path d="M32 68 L54 90 L98 42" fill="none" stroke="#C59117" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+        const iconUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(iconSvg);
+        const manifest = {
+          name: 'AASTU Online Clearance Flow System (ClearanceFlow)',
+          short_name: 'ClearanceFlow',
+          start_url: '.',
+          display: 'standalone',
+          background_color: '#F4F7FA',
+          theme_color: '#1B365D',
+          description: 'Unified Regular Undergraduate Clearance Platform for Addis Ababa Science and Technology University.',
+          icons: [
+            { src: iconUrl, sizes: '128x128', type: 'image/svg+xml' }
+          ]
+        };
+        const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+        const manifestUrl = URL.createObjectURL(blob);
+        const link = document.createElement('link');
+        link.rel = 'manifest';
+        link.href = manifestUrl;
+        document.head.appendChild(link);
+      } catch (err) {
+        console.warn('PWA manifest initialization skipped:', err);
+      }
+    })();
+
+    let deferredInstallPrompt = null;
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+    });
+
+    /*************************************************************************
+     * 2. PRE-SEEDED AASTU DATA (ALIGNED WITH FORM VPAA/REG/OF/007)
+     *************************************************************************/
+    const STORAGE_KEY = 'aastu_clearanceflow_state_v1';
+
+    const OFFICIAL_REASONS = [
+      { id: 'R1', name: 'Graduation' },
+      { id: 'R2', name: 'End of Semester / Academic Year' },
+      { id: 'R3', name: 'Withdrawal for Personal Reasons' },
+      { id: 'R4', name: 'Withdrawal for Academic Reasons' },
+      { id: 'R5', name: 'Forced Withdrawal' },
+      { id: 'R6', name: 'Dropout' }
+    ];
+
+    const VERIFICATION_OFFICES = [
+      { id: 'OFF_DEPT', name: 'Department Head', shortName: 'Dept. Head', officerName: 'Dr. Bereket Tadesse' },
+      { id: 'OFF_LIB', name: 'Chief Librarian', shortName: 'Library', officerName: 'W/ro Tigist Alemu' },
+      { id: 'OFF_DORM', name: 'Dormitory Administration (Proctor)', shortName: 'Dormitory', officerName: 'Ato Kebede Hailu' },
+      { id: 'OFF_DINE', name: "Dining Office (Students' Cafeteria)", shortName: 'Dining', officerName: 'W/ro Selamawit Bekele' },
+      { id: 'OFF_AFFAIRS', name: 'Student Affairs / Service Dean', shortName: 'Student Affairs', officerName: 'Ato Girma Tesfaye' },
+      { id: 'OFF_DISC', name: 'Student Discipline Office', shortName: 'Discipline', officerName: 'Ato Samuel Mekonnen' },
+      { id: 'OFF_COST', name: 'Cost Sharing Office', shortName: 'Cost Sharing', officerName: 'W/ro Rahel Dawit' }
+    ];
+
+    function buildInitialState() {
+      return {
+        periods: [
+          { id: 'P_2026_S1', name: '2026/27 Semester I Clearance', academicYear: '2026/27', status: 'OPEN' },
+          { id: 'P_2025_AY', name: '2025/26 Academic Year Clearance', academicYear: '2025/26', status: 'CLOSED' }
+        ],
+        // Configurable RequiredOffice Routing Matrix (Reason ID -> Array of Office IDs)
+        requiredOffices: {
+          R1: ['OFF_DEPT', 'OFF_LIB', 'OFF_DORM', 'OFF_DINE', 'OFF_AFFAIRS', 'OFF_DISC', 'OFF_COST'],
+          R2: ['OFF_DEPT', 'OFF_LIB', 'OFF_DORM', 'OFF_DINE', 'OFF_AFFAIRS', 'OFF_COST'],
+          R3: ['OFF_DEPT', 'OFF_LIB', 'OFF_DORM', 'OFF_DINE', 'OFF_AFFAIRS', 'OFF_DISC', 'OFF_COST'],
+          R4: ['OFF_DEPT', 'OFF_LIB', 'OFF_DORM', 'OFF_DINE', 'OFF_AFFAIRS', 'OFF_COST'],
+          R5: ['OFF_DEPT', 'OFF_LIB', 'OFF_DORM', 'OFF_DINE', 'OFF_AFFAIRS', 'OFF_DISC', 'OFF_COST'],
+          R6: ['OFF_DEPT', 'OFF_LIB', 'OFF_DORM', 'OFF_COST']
+        },
+        students: [
+          { studentId: 'ETS 0876/17', fullName: 'Lakin Awel', department: 'Software Engineering', batch: '2017 E.C.', section: 'Section A', status: 'Active' },
+          { studentId: 'ETS 0896/17', fullName: 'Hana Girma', department: 'Software Engineering', batch: '2017 E.C.', section: 'Section B', status: 'Active' },
+          { studentId: 'ETS 1135/16', fullName: 'Dawit Tadesse', department: 'Electrical Engineering', batch: '2016 E.C.', section: 'Section A', status: 'Active' },
+          { studentId: 'ETS 1243/17', fullName: 'Sara Bekele', department: 'Civil Engineering', batch: '2017 E.C.', section: 'Section C', status: 'Active' }
+        ],
+        users: [
+          { id: 'U_STU_1', username: 'ETS 0876/17', password: 'password123', fullName: 'Lakin Awel', role: 'Student', studentId: 'ETS 0876/17', officeId: null, active: true },
+          { id: 'U_STU_2', username: 'ETS 0896/17', password: 'password123', fullName: 'Hana Girma', role: 'Student', studentId: 'ETS 0896/17', officeId: null, active: true },
+          { id: 'U_STU_3', username: 'ETS 1135/16', password: 'password123', fullName: 'Dawit Tadesse', role: 'Student', studentId: 'ETS 1135/16', officeId: null, active: true },
+          { id: 'U_STU_4', username: 'ETS 1243/17', password: 'password123', fullName: 'Sara Bekele', role: 'Student', studentId: 'ETS 1243/17', officeId: null, active: true },
+          { id: 'U_OFF_DEPT', username: 'dept.head', password: 'password123', fullName: 'Dr. Bereket Tadesse', role: 'Clearance Office Employee', studentId: null, officeId: 'OFF_DEPT', active: true },
+          { id: 'U_OFF_LIB', username: 'librarian', password: 'password123', fullName: 'W/ro Tigist Alemu', role: 'Clearance Office Employee', studentId: null, officeId: 'OFF_LIB', active: true },
+          { id: 'U_OFF_DORM', username: 'dormitory', password: 'password123', fullName: 'Ato Kebede Hailu', role: 'Clearance Office Employee', studentId: null, officeId: 'OFF_DORM', active: true },
+          { id: 'U_OFF_DINE', username: 'dining', password: 'password123', fullName: 'W/ro Selamawit Bekele', role: 'Clearance Office Employee', studentId: null, officeId: 'OFF_DINE', active: true },
+          { id: 'U_OFF_AFFAIRS', username: 'affairs', password: 'password123', fullName: 'Ato Girma Tesfaye', role: 'Clearance Office Employee', studentId: null, officeId: 'OFF_AFFAIRS', active: true },
+          { id: 'U_OFF_DISC', username: 'discipline', password: 'password123', fullName: 'Ato Samuel Mekonnen', role: 'Clearance Office Employee', studentId: null, officeId: 'OFF_DISC', active: true },
+          { id: 'U_OFF_COST', username: 'costsharing', password: 'password123', fullName: 'W/ro Rahel Dawit', role: 'Clearance Office Employee', studentId: null, officeId: 'OFF_COST', active: true },
+          { id: 'U_REG', username: 'registrar', password: 'password123', fullName: 'W/ro Meseret Hailu', role: 'Registrar Administrator', studentId: null, officeId: null, active: true },
+          { id: 'U_ADMIN', username: 'sysadmin', password: 'password123', fullName: 'Ato Yohannes Desta', role: 'System Administrator', studentId: null, officeId: null, active: true }
+        ],
+        requests: [
+          {
+            id: 'REQ_412',
+            referenceNo: 'CLR-2026-00412',
+            studentId: 'ETS 0876/17',
+            reasonId: 'R2',
+            periodId: 'P_2026_S1',
+            submittedAt: '2026-12-12 09:15',
+            overallStatus: 'Rejected',
+            lastUpdatedAt: '2026-12-14 14:20',
+            confirmationNo: null,
+            verificationCode: null,
+            tasks: [
+              {
+                taskId: 'T_412_1', officeId: 'OFF_DEPT', status: 'Approved', updatedAt: '2026-12-12 11:05',
+                officerName: 'Dr. Bereket Tadesse', remarks: 'Student department membership and academic status verified.',
+                decisions: [{ decisionType: 'Approved', officerName: 'Dr. Bereket Tadesse', remarks: 'Student department membership and academic status verified.', timestamp: '2026-12-12 11:05' }]
+              },
+              {
+                taskId: 'T_412_2', officeId: 'OFF_LIB', status: 'Rejected', updatedAt: '2026-12-13 10:30',
+                officerName: 'W/ro Tigist Alemu', remarks: 'Unreturned book: Clean Code by Robert C. Martin',
+                decisions: [{ decisionType: 'Rejected', officerName: 'W/ro Tigist Alemu', remarks: 'Unreturned book: Clean Code by Robert C. Martin', timestamp: '2026-12-13 10:30' }]
+              },
+              {
+                taskId: 'T_412_3', officeId: 'OFF_DORM', status: 'Approved', updatedAt: '2026-12-13 15:10',
+                officerName: 'Ato Kebede Hailu', remarks: 'Room key and mattress returned in good condition.',
+                decisions: [{ decisionType: 'Approved', officerName: 'Ato Kebede Hailu', remarks: 'Room key and mattress returned in good condition.', timestamp: '2026-12-13 15:10' }]
+              },
+              {
+                taskId: 'T_412_4', officeId: 'OFF_DINE', status: 'Pending', updatedAt: '2026-12-12 09:15',
+                officerName: 'Awaiting Review', remarks: '',
+                decisions: []
+              },
+              {
+                taskId: 'T_412_5', officeId: 'OFF_AFFAIRS', status: 'Approved', updatedAt: '2026-12-14 09:40',
+                officerName: 'Ato Girma Tesfaye', remarks: 'No pending student service obligations.',
+                decisions: [{ decisionType: 'Approved', officerName: 'Ato Girma Tesfaye', remarks: 'No pending student service obligations.', timestamp: '2026-12-14 09:40' }]
+              },
+              {
+                taskId: 'T_412_6', officeId: 'OFF_COST', status: 'Returned', updatedAt: '2026-12-14 14:20',
+                officerName: 'W/ro Rahel Dawit', remarks: 'Please confirm your batch year on your profile',
+                decisions: [{ decisionType: 'Returned', officerName: 'W/ro Rahel Dawit', remarks: 'Please confirm your batch year on your profile', timestamp: '2026-12-14 14:20' }]
+              }
+            ]
+          },
+          {
+            id: 'REQ_389',
+            referenceNo: 'CLR-2026-00389',
+            studentId: 'ETS 0896/17',
+            reasonId: 'R1',
+            periodId: 'P_2026_S1',
+            submittedAt: '2026-12-08 08:45',
+            overallStatus: 'Completed',
+            lastUpdatedAt: '2026-12-11 16:00',
+            confirmationNo: 'AASTU-CONF-2026-00389',
+            verificationCode: 'VRF-89617-GRAD-9942',
+            tasks: VERIFICATION_OFFICES.map((off, idx) => ({
+              taskId: `T_389_${idx + 1}`,
+              officeId: off.id,
+              status: 'Approved',
+              updatedAt: `2026-12-10 ${10 + idx}:15`,
+              officerName: off.officerName,
+              remarks: 'All office obligations verified and cleared.',
+              decisions: [{ decisionType: 'Approved', officerName: off.officerName, remarks: 'All office obligations verified and cleared.', timestamp: `2026-12-10 ${10 + idx}:15` }]
+            }))
+          },
+          {
+            id: 'REQ_419',
+            referenceNo: 'CLR-2026-00419',
+            studentId: 'ETS 1135/16',
+            reasonId: 'R3',
+            periodId: 'P_2026_S1',
+            submittedAt: '2026-12-15 11:20',
+            overallStatus: 'Pending',
+            lastUpdatedAt: '2026-12-16 09:05',
+            confirmationNo: null,
+            verificationCode: null,
+            tasks: VERIFICATION_OFFICES.map((off, idx) => ({
+              taskId: `T_419_${idx + 1}`,
+              officeId: off.id,
+              status: idx < 2 ? 'Approved' : 'Pending',
+              updatedAt: idx < 2 ? '2026-12-16 09:05' : '2026-12-15 11:20',
+              officerName: idx < 2 ? off.officerName : 'Awaiting Review',
+              remarks: idx < 2 ? 'Verified and approved.' : '',
+              decisions: idx < 2 ? [{ decisionType: 'Approved', officerName: off.officerName, remarks: 'Verified and approved.', timestamp: '2026-12-16 09:05' }] : []
+            }))
+          }
+        ],
+        notifications: [
+          { id: 'N1', recipientRole: 'Student', studentId: 'ETS 0876/17', requestRef: 'CLR-2026-00412', message: 'Chief Librarian REJECTED your clearance task: Unreturned book: Clean Code by Robert C. Martin', timestamp: '2026-12-13 10:30', read: false },
+          { id: 'N2', recipientRole: 'Student', studentId: 'ETS 0876/17', requestRef: 'CLR-2026-00412', message: 'Cost Sharing Office RETURNED your clearance task: Please confirm your batch year on your profile', timestamp: '2026-12-14 14:20', read: false },
+          { id: 'N3', recipientRole: 'Student', studentId: 'ETS 0896/17', requestRef: 'CLR-2026-00389', message: 'All required offices have approved your request. Your Final Clearance Confirmation is ready to print.', timestamp: '2026-12-11 16:00', read: true }
+        ],
+        statusHistory: [
+          { id: 'H1', requestRef: 'CLR-2026-00412', officeName: 'System', oldStatus: 'New', newStatus: 'Pending', actor: 'Lakin Awel', note: 'Clearance request submitted for End of Semester / Academic Year.', timestamp: '2026-12-12 09:15' },
+          { id: 'H2', requestRef: 'CLR-2026-00412', officeName: 'Department Head', oldStatus: 'Pending', newStatus: 'Approved', actor: 'Dr. Bereket Tadesse', note: 'Student department membership and academic status verified.', timestamp: '2026-12-12 11:05' },
+          { id: 'H3', requestRef: 'CLR-2026-00412', officeName: 'Chief Librarian', oldStatus: 'Pending', newStatus: 'Rejected', actor: 'W/ro Tigist Alemu', note: 'Unreturned book: Clean Code by Robert C. Martin', timestamp: '2026-12-13 10:30' },
+          { id: 'H4', requestRef: 'CLR-2026-00412', officeName: 'Cost Sharing Office', oldStatus: 'Pending', newStatus: 'Returned', actor: 'W/ro Rahel Dawit', note: 'Please confirm your batch year on your profile', timestamp: '2026-12-14 14:20' }
+        ],
+        auditLogs: [
+          { id: 'A1', actor: 'Lakin Awel', role: 'Student', action: 'REQUEST_SUBMITTED', target: 'CLR-2026-00412', details: 'Submitted End of Semester / Academic Year clearance (6 offices routed)', timestamp: '2026-12-12 09:15' },
+          { id: 'A2', actor: 'W/ro Tigist Alemu', role: 'Clearance Office Employee', action: 'OFFICE_DECISION', target: 'CLR-2026-00412 (Chief Librarian)', details: 'Recorded Rejected with mandatory explanation', timestamp: '2026-12-13 10:30' },
+          { id: 'A3', actor: 'W/ro Rahel Dawit', role: 'Clearance Office Employee', action: 'OFFICE_DECISION', target: 'CLR-2026-00412 (Cost Sharing Office)', details: 'Recorded Returned with mandatory explanation', timestamp: '2026-12-14 14:20' },
+          { id: 'A4', actor: 'W/ro Meseret Hailu', role: 'Registrar Administrator', action: 'CONFIRMATION_ISSUED', target: 'CLR-2026-00389', details: 'Generated Final Clearance Confirmation AASTU-CONF-2026-00389', timestamp: '2026-12-11 16:00' }
+        ]
+      };
+    }
+
+    let state = loadState();
+    let currentUser = null; // Logged-in user object
+    let uiState = {
+      studentTab: 'tracker', // tracker | notifications | history
+      officeFilter: 'All',
+      registrarSearch: '',
+      registrarBatch: 'All',
+      registrarDept: 'All',
+      registrarReason: 'All',
+      registrarStatus: 'All',
+      adminTab: 'rules', // rules | users | audit
+      auditSearch: ''
+    };
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {
+        console.error('Failed to read localStorage:', e);
+      }
+      const initial = buildInitialState();
+      saveState(initial);
+      return initial;
+    }
+
+    function saveState(nextState = state) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(nextState));
+      } catch (e) {
+        console.error('Failed to save localStorage:', e);
+      }
+    }
+
+    function nowFormatted() {
+      const d = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    function getOffice(officeId) {
+      return VERIFICATION_OFFICES.find(o => o.id === officeId) || { id: officeId, name: officeId, shortName: officeId };
+    }
+
+    function getReason(reasonId) {
+      return OFFICIAL_REASONS.find(r => r.id === reasonId) || { id: reasonId, name: reasonId };
+    }
+
+    function getPeriod(periodId) {
+      return state.periods.find(p => p.id === periodId) || { id: periodId, name: periodId, status: 'CLOSED' };
+    }
+
+    function getStudent(studentId) {
+      return state.students.find(s => s.studentId === studentId);
+    }
+
+    function appendAudit(actor, role, action, target, details) {
+      state.auditLogs.unshift({
+        id: 'A_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+        actor, role, action, target, details,
+        timestamp: nowFormatted()
+      });
+    }
+
+    // Algorithm 4.3 Overall Status Recalculation
+    function recalculateOverallStatus(req) {
+      const tasks = req.tasks || [];
+      if (tasks.length === 0) return 'Pending';
+      if (tasks.some(t => t.status === 'Rejected')) return 'Rejected';
+      if (tasks.some(t => t.status === 'Returned')) return 'Returned';
+      if (tasks.every(t => t.status === 'Approved')) return 'Completed';
+      return 'Pending';
+    }
+
+    /*************************************************************************
+     * 3. UI HELPERS: TOASTS, MODALS, STATUS BADGES
+     *************************************************************************/
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const colors = {
+        success: 'bg-emerald-700 text-white border-emerald-800',
+        error: 'bg-red-700 text-white border-red-800',
+        info: 'bg-aastu-navy text-white border-slate-800',
+        warning: 'bg-amber-600 text-white border-amber-700'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg border text-sm font-medium flex items-center justify-between gap-3 transition-all ${colors[type] || colors.info}`;
+      el.innerHTML = `<span>${escapeHtml(message)}</span><button onclick="this.parentElement.remove()" class="opacity-80 hover:opacity-100 font-bold">&times;</button>`;
+      container.appendChild(el);
+      setTimeout(() => el.remove(), 4500);
+    }
+
+    function openModal(html) {
+      const root = document.getElementById('modal-root');
+      const content = document.getElementById('modal-content');
+      content.innerHTML = html;
+      root.classList.remove('hidden');
+      root.classList.add('flex');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function closeModal() {
+      const root = document.getElementById('modal-root');
+      root.classList.add('hidden');
+      root.classList.remove('flex');
+    }
+
+    // Close modal on backdrop click
+    document.getElementById('modal-root').addEventListener('click', (e) => {
+      if (e.target.id === 'modal-root') closeModal();
+    });
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    function statusBadge(status) {
+      const map = {
+        Approved: 'bg-emerald-50 text-emerald-800 border-emerald-300',
+        Completed: 'bg-emerald-100 text-emerald-900 border-emerald-400',
+        Pending: 'bg-sky-50 text-sky-800 border-sky-300',
+        Rejected: 'bg-red-50 text-red-800 border-red-300',
+        Returned: 'bg-amber-50 text-amber-900 border-amber-300',
+        OPEN: 'bg-emerald-50 text-emerald-800 border-emerald-300',
+        CLOSED: 'bg-slate-100 text-slate-600 border-slate-300'
+      };
+      const cls = map[status] || 'bg-slate-100 text-slate-700 border-slate-300';
+      return `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${cls}">${escapeHtml(status.toUpperCase())}</span>`;
+    }
+
+    /*************************************************************************
+     * 4. AUTHENTICATION & DEMO ROLE SWITCHING
+     *************************************************************************/
+    function loginWithCredentials(e) {
+      e.preventDefault();
+      const username = document.getElementById('login-username').value.trim();
+      const password = document.getElementById('login-password').value;
+      const errEl = document.getElementById('login-error');
+
+      const user = state.users.find(u => u.username.toLowerCase() === username.toLowerCase() && u.password === password);
+      if (!user || !user.active) {
+        appendAudit(username || 'Unknown', 'Guest', 'LOGIN_FAILED', 'UserAccount', 'Invalid credentials or inactive account');
+        saveState();
+        errEl.textContent = 'Invalid credentials. Please check your Student ID / Username and Password.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      currentUser = user;
+      appendAudit(user.fullName, user.role, 'LOGIN_SUCCESS', user.username, `Authenticated into ${user.role} workspace`);
+      saveState();
+      showToast(`Signed in as ${user.fullName} (${user.role})`, 'info');
+      render();
+    }
+
+    function quickLogin(userId) {
+      const user = state.users.find(u => u.id === userId);
+      if (!user) return;
+      if (!user.active) {
+        showToast('This account is currently deactivated by System Admin.', 'error');
+        return;
+      }
+      currentUser = user;
+      appendAudit(user.fullName, user.role, 'LOGIN_SUCCESS', user.username, `Quick Demo Login (${user.role})`);
+      saveState();
+      showToast(`Switched to ${user.fullName} (${user.role})`, 'info');
+      render();
+    }
+
+    function quickLoginOffice() {
+      const officeId = document.getElementById('quick-office-select')?.value || 'OFF_LIB';
+      const user = state.users.find(u => u.officeId === officeId);
+      if (user) quickLogin(user.id);
+    }
+
+    function switchOfficeInWorkspace(officeId) {
+      const user = state.users.find(u => u.officeId === officeId);
+      if (user) {
+        currentUser = user;
+        uiState.officeFilter = 'All';
+        showToast(`Switched to ${getOffice(officeId).name} Workspace`, 'info');
+        render();
+      }
+    }
+
+    function logout() {
+      if (currentUser) {
+        appendAudit(currentUser.fullName, currentUser.role, 'LOGOUT', currentUser.username, 'User signed out');
+        saveState();
+      }
+      currentUser = null;
+      render();
+    }
+
+    function openResetDemoModal() {
+      openModal(`
+        <div class="p-6">
+          <div class="flex items-center gap-3 mb-4">
+            <div class="w-10 h-10 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center">
+              <i data-lucide="rotate-ccw" class="w-5 h-5"></i>
+            </div>
+            <div>
+              <h3 class="text-lg font-bold text-aastu-navy">Reset Demo Data?</h3>
+              <p class="text-sm text-slate-600">This restores all pre-seeded AASTU students, clearance requests, routing rules, and audit logs.</p>
+            </div>
+          </div>
+          <div class="flex justify-end gap-3 mt-6">
+            <button onclick="closeModal()" class="px-4 py-2 rounded-xl border border-aastu-border text-slate-700 hover:bg-slate-50 text-sm font-medium">Cancel</button>
+            <button onclick="confirmResetDemo()" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold">Yes, Reset Data</button>
+          </div>
+        </div>
+      `);
+    }
+
+    function confirmResetDemo() {
+      state = buildInitialState();
+      saveState();
+      if (currentUser) {
+        currentUser = state.users.find(u => u.id === currentUser.id) || null;
+      }
+      closeModal();
+      showToast('Demo data restored to initial AASTU dataset.', 'success');
+      render();
+    }
+
+    function openPwaModal() {
+      const online = navigator.onLine;
+      openModal(`
+        <div class="p-6">
+          <div class="flex items-start justify-between mb-4">
+            <div class="flex items-center gap-3">
+              <div class="w-11 h-11 rounded-xl bg-aastu-navy text-aastu-gold flex items-center justify-center font-bold text-lg shadow">CF</div>
+              <div>
+                <h3 class="text-lg font-bold text-aastu-navy">Install ClearanceFlow (PWA)</h3>
+                <p class="text-xs text-slate-500">Progressive Web App Capabilities</p>
+              </div>
+            </div>
+            <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600 text-xl font-bold">&times;</button>
+          </div>
+          <div class="space-y-3 text-sm text-slate-700">
+            <div class="p-3.5 rounded-xl bg-slate-50 border border-aastu-border flex items-center justify-between">
+              <span class="font-medium">Connection Status</span>
+              <span class="inline-flex items-center gap-1.5 text-xs font-semibold ${online ? 'text-emerald-700' : 'text-amber-700'}">
+                <span class="w-2 h-2 rounded-full ${online ? 'bg-emerald-500' : 'bg-amber-500'}"></span>
+                ${online ? 'Online & Synced (LocalStorage)' : 'Offline Mode Active'}
+              </span>
+            </div>
+            <p>ClearanceFlow includes a dynamic <strong>Web App Manifest</strong>, mobile viewport optimization, and persistent local state storage so students and office staff can install it to their home screen or desktop.</p>
+            <ul class="list-disc pl-5 space-y-1 text-slate-600">
+              <li><strong>Desktop (Chrome / Edge):</strong> Click the install icon in the browser address bar or use the button below if supported.</li>
+              <li><strong>Android / iOS:</strong> Open browser menu and tap <em>Add to Home Screen</em>.</li>
+              <li><strong>Offline Resilience:</strong> All clearance records, routing rules, and audit logs persist in local browser storage during your live demo.</li>
+            </ul>
+          </div>
+          <div class="flex justify-end gap-3 mt-6">
+            <button onclick="closeModal()" class="px-4 py-2 rounded-xl border border-aastu-border text-slate-700 hover:bg-slate-50 text-sm font-medium">Close</button>
+            ${deferredInstallPrompt ? `<button onclick="triggerNativeInstall()" class="px-4 py-2 rounded-xl bg-aastu-teal hover:bg-aastu-navy text-white text-sm font-semibold">Install Now</button>` : ''}
+          </div>
+        </div>
+      `);
+    }
+
+    async function triggerNativeInstall() {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      closeModal();
+    }
+
+    /*************************************************************************
+     * 5. TOP NAVIGATION BAR (SHARED ACROSS ALL 4 ROLES)
+     *************************************************************************/
+    function renderTopBar() {
+      const online = navigator.onLine;
+      return `
+        <header class="bg-aastu-navy text-white shadow-md sticky top-0 z-30 no-print">
+          <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
+            <!-- Brand -->
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-xl bg-white/10 border border-aastu-gold/60 flex items-center justify-center text-aastu-gold font-extrabold text-lg">
+                CF
+              </div>
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="font-bold text-base sm:text-lg tracking-tight">AASTU ClearanceFlow</span>
+                  <span class="hidden sm:inline-block text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full bg-aastu-gold/20 text-aastu-gold border border-aastu-gold/40 font-semibold">VPAA/REG/OF/007</span>
+                </div>
+                <p class="text-xs text-slate-300 hidden sm:block">Addis Ababa Science and Technology University</p>
+              </div>
+            </div>
+
+            <!-- Controls -->
+            <div class="flex flex-wrap items-center gap-2">
+              <!-- Online Badge -->
+              <span id="net-status-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium ${online ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/30' : 'bg-amber-500/20 text-amber-200 border border-amber-400/30'}">
+                <span class="w-2 h-2 rounded-full ${online ? 'bg-emerald-400' : 'bg-amber-400'}"></span>
+                ${online ? 'Online' : 'Offline'}
+              </span>
+
+              <!-- PWA Install Button -->
+              <button onclick="openPwaModal()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-medium transition border border-white/15">
+                <i data-lucide="smartphone" class="w-3.5 h-3.5 text-aastu-gold"></i>
+                <span class="hidden md:inline">Install App (PWA)</span>
+              </button>
+
+              <!-- Reset Demo Data -->
+              <button onclick="openResetDemoModal()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-medium transition border border-white/15" title="Reset Demo Data">
+                <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                <span class="hidden lg:inline">Reset Demo</span>
+              </button>
+
+              ${currentUser ? `
+                <!-- Live Demo Role Switcher -->
+                <div class="flex items-center gap-1.5 bg-white/10 border border-white/20 rounded-lg px-2 py-1">
+                  <span class="text-[11px] text-slate-300 hidden sm:inline">Switch Role:</span>
+                  <select onchange="quickLogin(this.value)" class="bg-aastu-navy text-white text-xs font-semibold rounded focus:outline-none cursor-pointer pr-1">
+                    <optgroup label="Students">
+                      ${state.users.filter(u => u.role === 'Student').map(u => `<option value="${u.id}" ${currentUser.id === u.id ? 'selected' : ''}>Student: ${escapeHtml(u.fullName)}</option>`).join('')}
+                    </optgroup>
+                    <optgroup label="7 Clearance Offices">
+                      ${state.users.filter(u => u.role === 'Clearance Office Employee').map(u => `<option value="${u.id}" ${currentUser.id === u.id ? 'selected' : ''}>Office: ${escapeHtml(getOffice(u.officeId).shortName)}</option>`).join('')}
+                    </optgroup>
+                    <optgroup label="Administration">
+                      <option value="U_REG" ${currentUser.id === 'U_REG' ? 'selected' : ''}>Registrar Administrator</option>
+                      <option value="U_ADMIN" ${currentUser.id === 'U_ADMIN' ? 'selected' : ''}>System Administrator</option>
+                    </optgroup>
+                  </select>
+                </div>
+
+                <!-- Logout -->
+                <button onclick="logout()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-600/90 hover:bg-red-700 text-xs font-semibold transition">
+                  <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+                  <span>Sign Out</span>
+                </button>
+              ` : ''}
+            </div>
+          </div>
+        </header>
+      `;
+    }
+
+    /*************************************************************************
+     * 6. LOGIN SCREEN WITH 1-CLICK DEMO ACCESS
+     *************************************************************************/
+    function renderLoginScreen() {
+      return `
+        ${renderTopBar()}
+        <main class="flex-1 flex items-center justify-center p-4 sm:p-8">
+          <div class="w-full max-w-4xl grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+            <!-- Left: Login Form -->
+            <div class="lg:col-span-6 bg-white rounded-2xl shadow-lg border border-aastu-border p-6 sm:p-8 flex flex-col justify-between">
+              <div>
+                <div class="flex items-center gap-3 mb-6">
+                  <div class="w-12 h-12 rounded-xl bg-aastu-navy text-aastu-gold flex items-center justify-center font-extrabold text-xl shadow">CF</div>
+                  <div>
+                    <h1 class="text-xl font-bold text-aastu-navy">Sign In to ClearanceFlow</h1>
+                    <p class="text-xs text-slate-500">Unified AASTU Regular Undergraduate Clearance</p>
+                  </div>
+                </div>
+
+                <form onsubmit="loginWithCredentials(event)" class="space-y-4">
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">Student ID or Staff Username</label>
+                    <input id="login-username" type="text" required placeholder="e.g., ETS 0876/17 or librarian" class="w-full px-3.5 py-2.5 rounded-xl border border-aastu-border focus:ring-2 focus:ring-aastu-teal focus:border-aastu-teal outline-none text-sm" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">Password</label>
+                    <input id="login-password" type="password" required placeholder="Enter your password" class="w-full px-3.5 py-2.5 rounded-xl border border-aastu-border focus:ring-2 focus:ring-aastu-teal focus:border-aastu-teal outline-none text-sm" />
+                  </div>
+                  <div id="login-error" class="hidden p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium"></div>
+                  <button type="submit" class="w-full py-2.5 rounded-xl bg-aastu-navy hover:bg-aastu-slate text-white font-semibold text-sm shadow transition flex items-center justify-center gap-2">
+                    <i data-lucide="lock" class="w-4 h-4"></i>
+                    <span>Authenticate & Continue</span>
+                  </button>
+                </form>
+              </div>
+              <p class="text-[11px] text-slate-400 mt-6 pt-4 border-t border-slate-100">
+                Demo password for all accounts: <code class="bg-slate-100 px-1.5 py-0.5 rounded text-slate-700">password123</code>. Role-based access control (RBAC) is strictly enforced.
+              </p>
+            </div>
+
+            <!-- Right: 1-Click Live Class Demo Switcher -->
+            <div class="lg:col-span-6 bg-aastu-navy text-white rounded-2xl shadow-lg p-6 sm:p-8 flex flex-col justify-between">
+              <div>
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-aastu-gold/20 border border-aastu-gold/40 text-aastu-gold text-xs font-semibold mb-4">
+                  <i data-lucide="zap" class="w-3.5 h-3.5"></i>
+                  <span>Quick Demo Access (SWEG 3109 Presentation)</span>
+                </div>
+                <h2 class="text-lg font-bold mb-1">Explore All 4 System Roles</h2>
+                <p class="text-xs text-slate-300 mb-5">All 8 offices from Form VPAA/REG/OF/007 operate inside one unified platform. Click any role below to jump straight in.</p>
+
+                <div class="space-y-3">
+                  <!-- Student -->
+                  <button onclick="quickLogin('U_STU_1')" class="w-full text-left p-3.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 transition flex items-center justify-between gap-3">
+                    <div>
+                      <div class="font-semibold text-sm">1. Student Portal (Lakin Awel)</div>
+                      <div class="text-xs text-slate-300">ETS 0876/17 | Active request with Rejected & Returned tasks</div>
+                    </div>
+                    <i data-lucide="arrow-right" class="w-4 h-4 text-aastu-gold shrink-0"></i>
+                  </button>
+
+                  <!-- Office Employee -->
+                  <div class="p-3.5 rounded-xl bg-white/10 border border-white/15 space-y-2.5">
+                    <div class="flex items-center justify-between">
+                      <div>
+                        <div class="font-semibold text-sm">2. Clearance Office Employee</div>
+                        <div class="text-xs text-slate-300">Isolated queue per office (7 verification offices)</div>
+                      </div>
+                    </div>
+                    <div class="flex gap-2">
+                      <select id="quick-office-select" class="flex-1 bg-slate-900/60 border border-white/20 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none">
+                        ${VERIFICATION_OFFICES.map(o => `<option value="${o.id}" ${o.id === 'OFF_LIB' ? 'selected' : ''}>${escapeHtml(o.name)}</option>`).join('')}
+                      </select>
+                      <button onclick="quickLoginOffice()" class="px-3.5 py-1.5 rounded-lg bg-aastu-teal hover:bg-teal-600 text-xs font-semibold transition">Enter</button>
+                    </div>
+                  </div>
+
+                  <!-- Registrar -->
+                  <button onclick="quickLogin('U_REG')" class="w-full text-left p-3.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 transition flex items-center justify-between gap-3">
+                    <div>
+                      <div class="font-semibold text-sm">3. Registrar Administrator</div>
+                      <div class="text-xs text-slate-300">Batch filtering, CSV roster import, workload stats & reports</div>
+                    </div>
+                    <i data-lucide="arrow-right" class="w-4 h-4 text-aastu-gold shrink-0"></i>
+                  </button>
+
+                  <!-- System Admin -->
+                  <button onclick="quickLogin('U_ADMIN')" class="w-full text-left p-3.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 transition flex items-center justify-between gap-3">
+                    <div>
+                      <div class="font-semibold text-sm">4. System Administrator</div>
+                      <div class="text-xs text-slate-300">RequiredOffice routing matrix, accounts & immutable AuditLog</div>
+                    </div>
+                    <i data-lucide="arrow-right" class="w-4 h-4 text-aastu-gold shrink-0"></i>
+                  </button>
+                </div>
+              </div>
+              <div class="text-[11px] text-slate-400 mt-6 pt-3 border-t border-white/10 flex justify-between">
+                <span>Group 9 | Dept. of Software Engineering</span>
+                <span>2026/27 Academic Year</span>
+              </div>
+            </div>
+          </div>
+        </main>
+      `;
+    }
+
+    /*************************************************************************
+     * 7. ROLE 1: STUDENT PORTAL
+     *************************************************************************/
+    function renderStudentPortal() {
+      const student = getStudent(currentUser.studentId);
+      const myRequests = state.requests.filter(r => r.studentId === student.studentId);
+      const activeReq = myRequests[0] || null;
+      const myNotifications = state.notifications.filter(n => n.studentId === student.studentId);
+      const unreadCount = myNotifications.filter(n => !n.read).length;
+      const myHistory = state.statusHistory.filter(h => myRequests.some(r => r.referenceNo === h.requestRef));
+
+      return `
+        ${renderTopBar()}
+        <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+          <!-- Read-Only Student Profile Bar -->
+          <section class="bg-white rounded-2xl shadow-xs border border-aastu-border p-5 flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center gap-4">
+              <div class="w-12 h-12 rounded-xl bg-aastu-navy text-white flex items-center justify-center font-bold text-lg">
+                ${escapeHtml(student.fullName.split(' ').map(w => w[0]).join(''))}
+              </div>
+              <div>
+                <h1 class="text-lg font-bold text-aastu-navy">${escapeHtml(student.fullName)}</h1>
+                <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600 mt-0.5">
+                  <span class="font-semibold text-aastu-slate">${escapeHtml(student.studentId)}</span>
+                  <span>|</span>
+                  <span>${escapeHtml(student.department)}</span>
+                  <span>|</span>
+                  <span>Batch: ${escapeHtml(student.batch)}</span>
+                  <span>|</span>
+                  <span>${escapeHtml(student.section)}</span>
+                </div>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button onclick="openNewRequestModal()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-aastu-teal hover:bg-aastu-navy text-white text-sm font-semibold shadow-xs transition">
+                <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                <span>New Clearance Request</span>
+              </button>
+            </div>
+          </section>
+
+          <!-- Sub-Navigation Tabs -->
+          <div class="flex flex-wrap gap-2 border-b border-aastu-border pb-3">
+            <button onclick="setStudentTab('tracker')" class="px-4 py-2 rounded-xl text-sm font-semibold transition ${uiState.studentTab === 'tracker' ? 'bg-aastu-navy text-white' : 'bg-white text-slate-700 border border-aastu-border hover:bg-slate-50'}">
+              Clearance Status Tracker (${myRequests.length})
+            </button>
+            <button onclick="setStudentTab('notifications')" class="px-4 py-2 rounded-xl text-sm font-semibold transition inline-flex items-center gap-2 ${uiState.studentTab === 'notifications' ? 'bg-aastu-navy text-white' : 'bg-white text-slate-700 border border-aastu-border hover:bg-slate-50'}">
+              <span>Notifications</span>
+              ${unreadCount > 0 ? `<span class="px-2 py-0.5 rounded-full text-xs bg-red-600 text-white">${unreadCount}</span>` : ''}
+            </button>
+            <button onclick="setStudentTab('history')" class="px-4 py-2 rounded-xl text-sm font-semibold transition ${uiState.studentTab === 'history' ? 'bg-aastu-navy text-white' : 'bg-white text-slate-700 border border-aastu-border hover:bg-slate-50'}">
+              Status History (${myHistory.length})
+            </button>
+          </div>
+
+          <!-- Tab Content -->
+          ${uiState.studentTab === 'tracker' ? renderStudentTracker(myRequests) : ''}
+          ${uiState.studentTab === 'notifications' ? renderStudentNotifications(myNotifications) : ''}
+          ${uiState.studentTab === 'history' ? renderStudentHistory(myHistory) : ''}
+        </main>
+      `;
+    }
+
+    function setStudentTab(tab) {
+      uiState.studentTab = tab;
+      render();
+    }
+
+    function renderStudentTracker(myRequests) {
+      if (myRequests.length === 0) {
+        return `
+          <div class="bg-white rounded-2xl border border-aastu-border p-10 text-center">
+            <div class="w-14 h-14 rounded-2xl bg-slate-100 text-aastu-slate mx-auto flex items-center justify-center mb-3">
+              <i data-lucide="file-plus" class="w-7 h-7"></i>
+            </div>
+            <h2 class="text-lg font-bold text-aastu-navy">No Clearance Requests Yet</h2>
+            <p class="text-sm text-slate-600 max-w-md mx-auto mt-1 mb-5">You have not submitted a regular undergraduate clearance request yet. Click below to start a new request.</p>
+            <button onclick="openNewRequestModal()" class="px-5 py-2.5 rounded-xl bg-aastu-teal hover:bg-aastu-navy text-white text-sm font-semibold transition">Submit Clearance Request</button>
+          </div>
+        `;
+      }
+
+      return myRequests.map(req => {
+        const total = req.tasks.length;
+        const approved = req.tasks.filter(t => t.status === 'Approved').length;
+        const pct = total > 0 ? Math.round((approved / total) * 100) : 0;
+        const reason = getReason(req.reasonId);
+        const period = getPeriod(req.periodId);
+
+        return `
+          <section class="bg-white rounded-2xl shadow-xs border border-aastu-border overflow-hidden">
+            <!-- Request Header -->
+            <div class="p-5 bg-slate-50 border-b border-aastu-border flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <div class="flex flex-wrap items-center gap-2.5">
+                  <span class="font-bold text-base text-aastu-navy">${escapeHtml(req.referenceNo)}</span>
+                  ${statusBadge(req.overallStatus)}
+                </div>
+                <p class="text-xs text-slate-600 mt-1">
+                  Reason: <strong>${escapeHtml(reason.name)}</strong> | Period: ${escapeHtml(period.name)} | Submitted: ${escapeHtml(req.submittedAt)}
+                </p>
+              </div>
+              <div class="flex items-center gap-3">
+                ${req.overallStatus === 'Completed' ? `
+                  <button onclick="openCertificateModal('${req.id}')" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold shadow-xs transition">
+                    <i data-lucide="award" class="w-4 h-4"></i>
+                    <span>View & Print Final Confirmation</span>
+                  </button>
+                ` : `
+                  <span class="text-xs text-slate-500 bg-white px-3 py-1.5 rounded-lg border border-aastu-border">
+                    Final confirmation unlocks after all ${total} offices approve
+                  </span>
+                `}
+              </div>
+            </div>
+
+            <!-- Progress Bar -->
+            <div class="px-5 pt-4 pb-2">
+              <div class="flex justify-between text-xs font-semibold text-slate-700 mb-1.5">
+                <span>Office Verification Progress</span>
+                <span>${approved} of ${total} Offices Approved (${pct}%)</span>
+              </div>
+              <div class="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
+                <div class="h-full ${req.overallStatus === 'Completed' ? 'bg-emerald-600' : 'bg-aastu-teal'} transition-all duration-300" style="width: ${pct}%"></div>
+              </div>
+            </div>
+
+            <!-- Office-by-Office Table -->
+            <div class="p-5 overflow-x-auto">
+              <table class="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr class="border-b border-aastu-border text-xs uppercase text-slate-500">
+                    <th class="py-2.5 pr-4">Required Office</th>
+                    <th class="py-2.5 px-4">Status</th>
+                    <th class="py-2.5 px-4">Officer</th>
+                    <th class="py-2.5 px-4">Remarks / Follow-up</th>
+                    <th class="py-2.5 pl-4 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${req.tasks.map(task => {
+                    const off = getOffice(task.officeId);
+                    const canResubmit = task.status === 'Rejected' || task.status === 'Returned';
+                    return `
+                      <tr class="hover:bg-slate-50/70">
+                        <td class="py-3 pr-4 font-semibold text-aastu-navy">${escapeHtml(off.name)}</td>
+                        <td class="py-3 px-4">${statusBadge(task.status)}</td>
+                        <td class="py-3 px-4 text-xs text-slate-600">
+                          <div>${escapeHtml(task.officerName)}</div>
+                          <div class="text-[11px] text-slate-400">${escapeHtml(task.updatedAt)}</div>
+                        </td>
+                        <td class="py-3 px-4 text-xs ${canResubmit ? 'text-red-700 font-medium' : 'text-slate-600'}">
+                          ${task.remarks ? escapeHtml(task.remarks) : '<span class="text-slate-400 italic">Awaiting office verification</span>'}
+                        </td>
+                        <td class="py-3 pl-4 text-right">
+                          ${canResubmit ? `
+                            <button onclick="openResubmitModal('${req.id}', '${task.taskId}')" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold transition">
+                              <i data-lucide="send" class="w-3.5 h-3.5"></i>
+                              <span>Resolve & Resubmit</span>
+                            </button>
+                          ` : `<span class="text-xs text-slate-400">No action needed</span>`}
+                        </td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        `;
+      }).join('');
+    }
+
+    function renderStudentNotifications(list) {
+      if (list.length === 0) {
+        return `<div class="bg-white rounded-2xl border border-aastu-border p-8 text-center text-sm text-slate-500">No notifications yet.</div>`;
+      }
+      return `
+        <div class="bg-white rounded-2xl border border-aastu-border divide-y divide-slate-100">
+          ${list.map(n => `
+            <div class="p-4 flex items-start justify-between gap-4 ${n.read ? 'bg-white' : 'bg-sky-50/50'}">
+              <div>
+                <div class="flex items-center gap-2">
+                  ${!n.read ? '<span class="w-2 h-2 rounded-full bg-aastu-teal"></span>' : ''}
+                  <span class="text-xs font-bold text-aastu-navy">${escapeHtml(n.requestRef)}</span>
+                  <span class="text-[11px] text-slate-400">${escapeHtml(n.timestamp)}</span>
+                </div>
+                <p class="text-sm text-slate-700 mt-1">${escapeHtml(n.message)}</p>
+              </div>
+              ${!n.read ? `<button onclick="markNotificationRead('${n.id}')" class="text-xs font-semibold text-aastu-teal hover:underline shrink-0">Mark Read</button>` : '<span class="text-xs text-slate-400">Read</span>'}
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    function markNotificationRead(id) {
+      const n = state.notifications.find(x => x.id === id);
+      if (n) { n.read = true; saveState(); render(); }
+    }
+
+    function renderStudentHistory(list) {
+      if (list.length === 0) {
+        return `<div class="bg-white rounded-2xl border border-aastu-border p-8 text-center text-sm text-slate-500">No status history recorded yet.</div>`;
+      }
+      return `
+        <div class="bg-white rounded-2xl border border-aastu-border p-5 space-y-4">
+          ${list.map(h => `
+            <div class="flex gap-3 border-l-2 border-aastu-teal pl-4 py-1">
+              <div class="flex-1">
+                <div class="flex flex-wrap items-center gap-2 text-xs">
+                  <span class="font-bold text-aastu-navy">${escapeHtml(h.requestRef)}</span>
+                  <span class="text-slate-500">| ${escapeHtml(h.officeName)}</span>
+                  <span class="text-slate-400">${escapeHtml(h.timestamp)}</span>
+                </div>
+                <div class="text-sm text-slate-800 mt-0.5">
+                  Status changed from <strong>${escapeHtml(h.oldStatus)}</strong> to <strong>${escapeHtml(h.newStatus)}</strong> by ${escapeHtml(h.actor)}
+                </div>
+                ${h.note ? `<p class="text-xs text-slate-600 mt-0.5 italic">"${escapeHtml(h.note)}"</p>` : ''}
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    // Student Modal: New Clearance Request (Algorithm 4.2)
+    function openNewRequestModal() {
+      const openPeriods = state.periods.filter(p => p.status === 'OPEN');
+      if (openPeriods.length === 0) {
+        showToast('No clearance period is currently OPEN. Please contact the Registrar.', 'warning');
+        return;
+      }
+      const defaultReason = OFFICIAL_REASONS[0].id;
+      openModal(`
+        <div class="p-6">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="text-lg font-bold text-aastu-navy">Submit New Clearance Request</h3>
+            <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600 text-xl font-bold">&times;</button>
+          </div>
+          <form onsubmit="submitNewClearanceRequest(event)" class="space-y-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Open Clearance Period</label>
+              <select id="new-req-period" class="w-full px-3 py-2 rounded-xl border border-aastu-border text-sm">
+                ${openPeriods.map(p => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Official Clearance Reason (Form VPAA/REG/OF/007)</label>
+              <select id="new-req-reason" onchange="updateNewReqPreview()" class="w-full px-3 py-2 rounded-xl border border-aastu-border text-sm">
+                ${OFFICIAL_REASONS.map(r => `<option value="${r.id}">${escapeHtml(r.name)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="p-4 rounded-xl bg-slate-50 border border-aastu-border">
+              <div class="text-xs font-bold text-aastu-navy mb-2">Pre-Submission Preview: Offices Assigned to This Reason</div>
+              <div id="new-req-office-preview" class="flex flex-wrap gap-1.5"></div>
+            </div>
+            <div id="new-req-error" class="hidden p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium"></div>
+            <div class="flex justify-end gap-3 pt-2">
+              <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-aastu-border text-slate-700 text-sm font-medium">Cancel</button>
+              <button type="submit" class="px-5 py-2 rounded-xl bg-aastu-teal hover:bg-aastu-navy text-white text-sm font-semibold">Confirm & Submit Request</button>
+            </div>
+          </form>
+        </div>
+      `);
+      updateNewReqPreview();
+    }
+
+    function updateNewReqPreview() {
+      const reasonId = document.getElementById('new-req-reason')?.value;
+      const box = document.getElementById('new-req-office-preview');
+      if (!reasonId || !box) return;
+      const officeIds = state.requiredOffices[reasonId] || [];
+      if (officeIds.length === 0) {
+        box.innerHTML = '<span class="text-xs text-red-600">No offices configured for this reason. Contact System Admin.</span>';
+        return;
+      }
+      box.innerHTML = officeIds.map(id => `<span class="px-2.5 py-1 rounded-lg bg-white border border-aastu-border text-xs font-medium text-aastu-navy">${escapeHtml(getOffice(id).name)}</span>`).join('');
+    }
+
+    function submitNewClearanceRequest(e) {
+      e.preventDefault();
+      const periodId = document.getElementById('new-req-period').value;
+      const reasonId = document.getElementById('new-req-reason').value;
+      const errEl = document.getElementById('new-req-error');
+      const studentId = currentUser.studentId;
+
+      // Active Duplicate Prevention (Algorithm 4.2)
+      const duplicate = state.requests.find(r =>
+        r.studentId === studentId &&
+        r.reasonId === reasonId &&
+        r.periodId === periodId &&
+        ['Pending', 'Returned', 'Rejected'].includes(r.overallStatus)
+      );
+      if (duplicate) {
+        errEl.textContent = `Duplicate blocked: You already have an active request (${duplicate.referenceNo}) for this clearance reason and period.`;
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      const officeIds = state.requiredOffices[reasonId] || [];
+      if (officeIds.length === 0) {
+        errEl.textContent = 'Workflow configuration error: No required offices are mapped to this reason.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      const ts = nowFormatted();
+      const randNum = Math.floor(10000 + Math.random() * 89999);
+      const refNo = `CLR-2026-${randNum}`;
+      const newReq = {
+        id: 'REQ_' + randNum,
+        referenceNo: refNo,
+        studentId,
+        reasonId,
+        periodId,
+        submittedAt: ts,
+        overallStatus: 'Pending',
+        lastUpdatedAt: ts,
+        confirmationNo: null,
+        verificationCode: null,
+        tasks: officeIds.map((offId, idx) => ({
+          taskId: `T_${randNum}_${idx + 1}`,
+          officeId: offId,
+          status: 'Pending',
+          updatedAt: ts,
+          officerName: 'Awaiting Review',
+          remarks: '',
+          decisions: []
+        }))
+      };
+
+      state.requests.unshift(newReq);
+      state.statusHistory.unshift({
+        id: 'H_' + Date.now(),
+        requestRef: refNo,
+        officeName: 'System',
+        oldStatus: 'New',
+        newStatus: 'Pending',
+        actor: currentUser.fullName,
+        note: `Submitted for ${getReason(reasonId).name} (${officeIds.length} offices routed).`,
+        timestamp: ts
+      });
+      state.notifications.unshift({
+        id: 'N_' + Date.now(),
+        recipientRole: 'Student',
+        studentId,
+        requestRef: refNo,
+        message: `Your clearance request ${refNo} was submitted and routed to ${officeIds.length} required offices.`,
+        timestamp: ts,
+        read: false
+      });
+      appendAudit(currentUser.fullName, 'Student', 'REQUEST_SUBMITTED', refNo, `Routed to ${officeIds.length} offices`);
+      saveState();
+      closeModal();
+      showToast(`Clearance request ${refNo} submitted successfully!`, 'success');
+      render();
+    }
+
+    // Student Modal: Resolve & Resubmit (Algorithm 4.4)
+    function openResubmitModal(reqId, taskId) {
+      const req = state.requests.find(r => r.id === reqId);
+      const task = req?.tasks.find(t => t.taskId === taskId);
+      if (!req || !task) return;
+      const off = getOffice(task.officeId);
+
+      openModal(`
+        <div class="p-6">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="text-lg font-bold text-aastu-navy">Resolve & Resubmit Task</h3>
+            <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600 text-xl font-bold">&times;</button>
+          </div>
+          <div class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 mb-4">
+            <div><strong>Office:</strong> ${escapeHtml(off.name)} (${escapeHtml(task.status)})</div>
+            <div class="mt-1"><strong>Officer Remark:</strong> ${escapeHtml(task.remarks)}</div>
+          </div>
+          <form onsubmit="submitStudentResubmission(event, '${reqId}', '${taskId}')" class="space-y-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Resolution Note / Correction Details</label>
+              <textarea id="resubmit-note" rows="3" required placeholder="Describe how you resolved the obligation or corrected the detail..." class="w-full px-3 py-2 rounded-xl border border-aastu-border text-sm focus:ring-2 focus:ring-aastu-teal outline-none"></textarea>
+            </div>
+            <div class="flex justify-end gap-3">
+              <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-aastu-border text-slate-700 text-sm font-medium">Cancel</button>
+              <button type="submit" class="px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold">Resubmit to Office</button>
+            </div>
+          </form>
+        </div>
+      `);
+    }
+
+    function submitStudentResubmission(e, reqId, taskId) {
+      e.preventDefault();
+      const note = document.getElementById('resubmit-note').value.trim();
+      const req = state.requests.find(r => r.id === reqId);
+      const task = req?.tasks.find(t => t.taskId === taskId);
+      if (!req || !task || !note) return;
+
+      const ts = nowFormatted();
+      const oldTaskStatus = task.status;
+      task.status = 'Pending';
+      task.updatedAt = ts;
+      task.remarks = `Student resubmitted: ${note}`;
+
+      req.overallStatus = recalculateOverallStatus(req);
+      req.lastUpdatedAt = ts;
+
+      state.statusHistory.unshift({
+        id: 'H_' + Date.now(),
+        requestRef: req.referenceNo,
+        officeName: getOffice(task.officeId).name,
+        oldStatus: oldTaskStatus,
+        newStatus: 'Pending',
+        actor: currentUser.fullName,
+        note: `Resubmitted: ${note}`,
+        timestamp: ts
+      });
+      appendAudit(currentUser.fullName, 'Student', 'TASK_RESUBMITTED', `${req.referenceNo} (${getOffice(task.officeId).shortName})`, note);
+      saveState();
+      closeModal();
+      showToast(`Task resubmitted to ${getOffice(task.officeId).name} for re-verification.`, 'success');
+      render();
+    }
+
+    // Printable Final Clearance Confirmation Certificate Modal
+    function openCertificateModal(reqId) {
+      const req = state.requests.find(r => r.id === reqId);
+      if (!req || req.overallStatus !== 'Completed') return;
+      const student = getStudent(req.studentId);
+      const reason = getReason(req.reasonId);
+      const period = getPeriod(req.periodId);
+
+      openModal(`
+        <div class="p-6">
+          <div id="printable-certificate" class="border-2 border-aastu-navy rounded-xl p-6 bg-white">
+            <div class="text-center border-b-2 border-aastu-gold pb-4 mb-4">
+              <div class="text-xs font-bold uppercase tracking-widest text-aastu-slate">Addis Ababa Science and Technology University</div>
+              <h2 class="text-xl font-extrabold text-aastu-navy mt-1">FINAL STUDENT CLEARANCE CONFIRMATION</h2>
+              <p class="text-xs text-slate-500 mt-0.5">Electronic Equivalent of Form VPAA/REG/OF/007 | ClearanceFlow</p>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3 text-xs bg-slate-50 p-4 rounded-xl border border-aastu-border mb-4">
+              <div><span class="text-slate-500">Student Name:</span> <strong class="text-aastu-navy">${escapeHtml(student.fullName)}</strong></div>
+              <div><span class="text-slate-500">Student ID:</span> <strong class="text-aastu-navy">${escapeHtml(student.studentId)}</strong></div>
+              <div><span class="text-slate-500">Department:</span> <strong>${escapeHtml(student.department)}</strong></div>
+              <div><span class="text-slate-500">Batch / Section:</span> <strong>${escapeHtml(student.batch)} (${escapeHtml(student.section)})</strong></div>
+              <div><span class="text-slate-500">Clearance Reason:</span> <strong>${escapeHtml(reason.name)}</strong></div>
+              <div><span class="text-slate-500">Period:</span> <strong>${escapeHtml(period.name)}</strong></div>
+              <div><span class="text-slate-500">Confirmation No:</span> <strong class="text-emerald-800">${escapeHtml(req.confirmationNo)}</strong></div>
+              <div><span class="text-slate-500">Verification Code:</span> <strong class="font-mono">${escapeHtml(req.verificationCode)}</strong></div>
+            </div>
+
+            <table class="w-full text-left text-xs border-collapse mb-4">
+              <thead>
+                <tr class="bg-aastu-navy text-white">
+                  <th class="py-2 px-3">Clearing Office</th>
+                  <th class="py-2 px-3">Approving Officer</th>
+                  <th class="py-2 px-3">Decision</th>
+                  <th class="py-2 px-3">Date & Time</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-200 border border-slate-200">
+                ${req.tasks.map(t => `
+                  <tr>
+                    <td class="py-2 px-3 font-semibold text-aastu-navy">${escapeHtml(getOffice(t.officeId).name)}</td>
+                    <td class="py-2 px-3">${escapeHtml(t.officerName)}</td>
+                    <td class="py-2 px-3 text-emerald-700 font-bold">APPROVED</td>
+                    <td class="py-2 px-3 text-slate-600">${escapeHtml(t.updatedAt)}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+
+            <div class="flex justify-between items-center text-[11px] text-slate-500 pt-3 border-t border-slate-200">
+              <span>Issued by: AASTU Registrar's Office (ClearanceFlow)</span>
+              <span>Completed: ${escapeHtml(req.lastUpdatedAt)}</span>
+            </div>
+          </div>
+
+          <div class="flex justify-end gap-3 mt-5 no-print">
+            <button onclick="closeModal()" class="px-4 py-2 rounded-xl border border-aastu-border text-slate-700 text-sm font-medium">Close</button>
+            <button onclick="window.print()" class="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-aastu-navy hover:bg-aastu-slate text-white text-sm font-semibold">
+              <i data-lucide="printer" class="w-4 h-4"></i>
+              <span>Print / Save PDF</span>
+            </button>
+          </div>
+        </div>
+      `);
+    }
+
+    /*************************************************************************
+     * 8. ROLE 2: CLEARANCE OFFICE EMPLOYEE WORKSPACE
+     *************************************************************************/
+    function renderOfficeWorkspace() {
+      const office = getOffice(currentUser.officeId);
+      // Collect ONLY tasks routed to this office_id (strict office isolation)
+      const myTasks = [];
+      state.requests.forEach(req => {
+        const task = req.tasks.find(t => t.officeId === office.id);
+        if (task) {
+          myTasks.push({ req, task, student: getStudent(req.studentId) });
+        }
+      });
+
+      const filtered = uiState.officeFilter === 'All'
+        ? myTasks
+        : myTasks.filter(item => item.task.status === uiState.officeFilter);
+
+      return `
+        ${renderTopBar()}
+        <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+          <!-- Active Office Header -->
+          <section class="bg-white rounded-2xl shadow-xs border border-aastu-border p-5 flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <div class="inline-flex items-center gap-2 text-xs font-semibold text-aastu-teal mb-1">
+                <i data-lucide="building-2" class="w-4 h-4"></i>
+                <span>Isolated Office Verification Queue</span>
+              </div>
+              <h1 class="text-xl font-bold text-aastu-navy">${escapeHtml(office.name)} Workspace</h1>
+              <p class="text-xs text-slate-500 mt-0.5">Officer: <strong>${escapeHtml(currentUser.fullName)}</strong> | You can only view and process requests assigned to this office.</p>
+            </div>
+            <div class="flex items-center gap-2 bg-slate-50 border border-aastu-border rounded-xl p-2">
+              <span class="text-xs font-semibold text-slate-600 pl-1">Demo Office:</span>
+              <select onchange="switchOfficeInWorkspace(this.value)" class="bg-white border border-aastu-border rounded-lg px-2.5 py-1.5 text-xs font-semibold text-aastu-navy focus:outline-none">
+                ${VERIFICATION_OFFICES.map(o => `<option value="${o.id}" ${o.id === office.id ? 'selected' : ''}>${escapeHtml(o.name)}</option>`).join('')}
+              </select>
+            </div>
+          </section>
+
+          <!-- Filter Tabs -->
+          <div class="flex flex-wrap gap-2">
+            ${['All', 'Pending', 'Returned', 'Rejected', 'Approved'].map(f => {
+              const count = f === 'All' ? myTasks.length : myTasks.filter(x => x.task.status === f).length;
+              return `
+                <button onclick="setOfficeFilter('${f}')" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold transition ${uiState.officeFilter === f ? 'bg-aastu-navy text-white' : 'bg-white text-slate-700 border border-aastu-border hover:bg-slate-50'}">
+                  ${f} (${count})
+                </button>
+              `;
+            }).join('')}
+          </div>
+
+          <!-- Task Queue Table -->
+          <section class="bg-white rounded-2xl shadow-xs border border-aastu-border overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr class="bg-slate-50 border-b border-aastu-border text-xs uppercase text-slate-500">
+                    <th class="py-3 px-4">Reference No.</th>
+                    <th class="py-3 px-4">Student</th>
+                    <th class="py-3 px-4">Dept & Batch</th>
+                    <th class="py-3 px-4">Clearance Reason</th>
+                    <th class="py-3 px-4">Task Status</th>
+                    <th class="py-3 px-4 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${filtered.length === 0 ? `
+                    <tr><td colspan="6" class="py-8 text-center text-slate-500 text-sm">No tasks in this filter for ${escapeHtml(office.name)}.</td></tr>
+                  ` : filtered.map(({ req, task, student }) => `
+                    <tr class="hover:bg-slate-50/70">
+                      <td class="py-3 px-4 font-bold text-aastu-navy">${escapeHtml(req.referenceNo)}</td>
+                      <td class="py-3 px-4">
+                        <div class="font-semibold text-slate-800">${escapeHtml(student?.fullName || req.studentId)}</div>
+                        <div class="text-xs text-slate-500">${escapeHtml(req.studentId)}</div>
+                      </td>
+                      <td class="py-3 px-4 text-xs text-slate-600">
+                        <div>${escapeHtml(student?.department || '')}</div>
+                        <div class="text-slate-400">${escapeHtml(student?.batch || '')}</div>
+                      </td>
+                      <td class="py-3 px-4 text-xs text-slate-700">${escapeHtml(getReason(req.reasonId).name)}</td>
+                      <td class="py-3 px-4">${statusBadge(task.status)}</td>
+                      <td class="py-3 px-4 text-right">
+                        <button onclick="openReviewTaskModal('${req.id}', '${task.taskId}')" class="px-3.5 py-1.5 rounded-lg bg-aastu-teal hover:bg-aastu-navy text-white text-xs font-semibold transition">
+                          Review Task
+                        </button>
+                      </td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </main>
+      `;
+    }
+
+    function setOfficeFilter(f) {
+      uiState.officeFilter = f;
+      render();
+    }
+
+    // Office Review Modal (Algorithm 4.3)
+    function openReviewTaskModal(reqId, taskId) {
+      const req = state.requests.find(r => r.id === reqId);
+      const task = req?.tasks.find(t => t.taskId === taskId);
+      if (!req || !task) return;
+      const student = getStudent(req.studentId);
+      const off = getOffice(task.officeId);
+
+      openModal(`
+        <div class="p-6">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h3 class="text-lg font-bold text-aastu-navy">Review Office Task: ${escapeHtml(req.referenceNo)}</h3>
+              <p class="text-xs text-slate-500">${escapeHtml(off.name)}</p>
+            </div>
+            <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600 text-xl font-bold">&times;</button>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5 text-xs bg-slate-50 p-4 rounded-xl border border-aastu-border mb-4">
+            <div><span class="text-slate-500">Student:</span> <strong>${escapeHtml(student.fullName)}</strong></div>
+            <div><span class="text-slate-500">Student ID:</span> <strong>${escapeHtml(student.studentId)}</strong></div>
+            <div><span class="text-slate-500">Department:</span> <strong>${escapeHtml(student.department)}</strong></div>
+            <div><span class="text-slate-500">Batch:</span> <strong>${escapeHtml(student.batch)}</strong></div>
+            <div><span class="text-slate-500">Reason:</span> <strong>${escapeHtml(getReason(req.reasonId).name)}</strong></div>
+            <div><span class="text-slate-500">Current Status:</span> ${statusBadge(task.status)}</div>
+          </div>
+
+          ${task.remarks ? `
+            <div class="p-3 rounded-xl bg-sky-50 border border-sky-200 text-xs text-sky-900 mb-4">
+              <strong>Latest Note:</strong> ${escapeHtml(task.remarks)}
+            </div>
+          ` : ''}
+
+          ${task.decisions.length > 0 ? `
+            <div class="mb-4">
+              <div class="text-xs font-bold text-slate-700 mb-1.5">Previous OfficeDecision History</div>
+              <div class="space-y-1.5 max-h-28 overflow-y-auto">
+                ${task.decisions.map(d => `
+                  <div class="text-xs p-2 rounded-lg bg-slate-50 border border-slate-200 flex justify-between gap-2">
+                    <span><strong>${escapeHtml(d.decisionType)}</strong> by ${escapeHtml(d.officerName)}: "${escapeHtml(d.remarks)}"</span>
+                    <span class="text-slate-400 shrink-0">${escapeHtml(d.timestamp)}</span>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
+
+          <div class="space-y-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Verification Remarks <span class="text-red-600">(Mandatory for Reject or Return)</span></label>
+              <textarea id="office-remarks" rows="3" placeholder="Enter approval note, unmet obligation, or required correction..." class="w-full px-3 py-2 rounded-xl border border-aastu-border text-sm focus:ring-2 focus:ring-aastu-teal outline-none"></textarea>
+            </div>
+            <div id="office-decision-error" class="hidden p-2.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium"></div>
+
+            <!-- Action Buttons -->
+            <div id="office-action-btns" class="flex flex-wrap justify-end gap-2 pt-2">
+              <button onclick="prepareOfficeDecision('${reqId}', '${taskId}', 'Rejected')" class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold transition">Reject</button>
+              <button onclick="prepareOfficeDecision('${reqId}', '${taskId}', 'Returned')" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold transition">Return for Correction</button>
+              <button onclick="prepareOfficeDecision('${reqId}', '${taskId}', 'Approved')" class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold transition">Approve Task</button>
+            </div>
+
+            <!-- Inline Confirmation Bar -->
+            <div id="office-confirm-bar" class="hidden p-3.5 rounded-xl bg-aastu-navy/5 border border-aastu-navy/20 flex items-center justify-between gap-3">
+              <span id="office-confirm-text" class="text-xs font-semibold text-aastu-navy"></span>
+              <div class="flex gap-2">
+                <button onclick="cancelOfficeConfirm()" class="px-3 py-1.5 rounded-lg border border-aastu-border bg-white text-xs font-medium">Cancel</button>
+                <button id="office-confirm-btn" class="px-3.5 py-1.5 rounded-lg bg-aastu-navy text-white text-xs font-semibold">Confirm Save</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `);
+    }
+
+    function prepareOfficeDecision(reqId, taskId, decisionType) {
+      const remarks = document.getElementById('office-remarks').value.trim();
+      const errEl = document.getElementById('office-decision-error');
+
+      // Algorithm 4.3 Strict Validation
+      if ((decisionType === 'Rejected' || decisionType === 'Returned') && !remarks) {
+        errEl.textContent = `Validation Error: An explanation remark is mandatory when selecting ${decisionType}.`;
+        errEl.classList.remove('hidden');
+        return;
+      }
+      errEl.classList.add('hidden');
+
+      document.getElementById('office-action-btns').classList.add('hidden');
+      const bar = document.getElementById('office-confirm-bar');
+      document.getElementById('office-confirm-text').textContent = `Confirm recording "${decisionType}" for this office task?`;
+      const btn = document.getElementById('office-confirm-btn');
+      btn.onclick = () => commitOfficeDecision(reqId, taskId, decisionType, remarks);
+      bar.classList.remove('hidden');
+    }
+
+    function cancelOfficeConfirm() {
+      document.getElementById('office-confirm-bar').classList.add('hidden');
+      document.getElementById('office-action-btns').classList.remove('hidden');
+    }
+
+    function commitOfficeDecision(reqId, taskId, decisionType, remarks) {
+      const req = state.requests.find(r => r.id === reqId);
+      const task = req?.tasks.find(t => t.taskId === taskId);
+      if (!req || !task) return;
+
+      const ts = nowFormatted();
+      const oldStatus = task.status;
+      const finalRemarks = remarks || 'Approved by office.';
+
+      task.decisions.unshift({
+        decisionType,
+        officerName: currentUser.fullName,
+        remarks: finalRemarks,
+        timestamp: ts
+      });
+      task.status = decisionType;
+      task.officerName = currentUser.fullName;
+      task.remarks = finalRemarks;
+      task.updatedAt = ts;
+
+      const newOverall = recalculateOverallStatus(req);
+      req.overallStatus = newOverall;
+      req.lastUpdatedAt = ts;
+
+      if (newOverall === 'Completed' && !req.confirmationNo) {
+        req.confirmationNo = `AASTU-CONF-${req.referenceNo.replace('CLR-', '')}`;
+        req.verificationCode = `VRF-${req.studentId.replace(/[^0-9]/g, '')}-${Math.floor(1000 + Math.random() * 8999)}`;
+      }
+
+      const officeName = getOffice(task.officeId).name;
+      state.statusHistory.unshift({
+        id: 'H_' + Date.now(),
+        requestRef: req.referenceNo,
+        officeName,
+        oldStatus,
+        newStatus: decisionType,
+        actor: currentUser.fullName,
+        note: finalRemarks,
+        timestamp: ts
+      });
+
+      state.notifications.unshift({
+        id: 'N_' + Date.now(),
+        recipientRole: 'Student',
+        studentId: req.studentId,
+        requestRef: req.referenceNo,
+        message: `${officeName} recorded ${decisionType.toUpperCase()}: ${finalRemarks}`,
+        timestamp: ts,
+        read: false
+      });
+
+      if (newOverall === 'Completed') {
+        state.notifications.unshift({
+          id: 'N_' + (Date.now() + 1),
+          recipientRole: 'Student',
+          studentId: req.studentId,
+          requestRef: req.referenceNo,
+          message: `All required offices have approved ${req.referenceNo}. Your Final Clearance Confirmation (${req.confirmationNo}) is ready!`,
+          timestamp: ts,
+          read: false
+        });
+      }
+
+      appendAudit(currentUser.fullName, 'Clearance Office Employee', 'OFFICE_DECISION', `${req.referenceNo} (${officeName})`, `Recorded ${decisionType}; Overall status is now ${newOverall}`);
+      saveState();
+      closeModal();
+      showToast(`Decision saved (${decisionType}). Overall request status: ${newOverall}`, 'success');
+      render();
+    }
+
+    /*************************************************************************
+     * 9. ROLE 3: REGISTRAR ADMINISTRATOR DASHBOARD
+     *************************************************************************/
+    function renderRegistrarDashboard() {
+      const total = state.requests.length;
+      const pending = state.requests.filter(r => r.overallStatus === 'Pending').length;
+      const rejRet = state.requests.filter(r => ['Rejected', 'Returned'].includes(r.overallStatus)).length;
+      const completed = state.requests.filter(r => r.overallStatus === 'Completed').length;
+
+      const batches = ['All', ...new Set(state.students.map(s => s.batch))];
+      const depts = ['All', ...new Set(state.students.map(s => s.department))];
+
+      const filtered = state.requests.filter(req => {
+        const stu = getStudent(req.studentId) || {};
+        const q = uiState.registrarSearch.toLowerCase();
+        const matchQ = !q || req.studentId.toLowerCase().includes(q) || (stu.fullName || '').toLowerCase().includes(q) || req.referenceNo.toLowerCase().includes(q);
+        const matchB = uiState.registrarBatch === 'All' || stu.batch === uiState.registrarBatch;
+        const matchD = uiState.registrarDept === 'All' || stu.department === uiState.registrarDept;
+        const matchR = uiState.registrarReason === 'All' || req.reasonId === uiState.registrarReason;
+        const matchS = uiState.registrarStatus === 'All' || req.overallStatus === uiState.registrarStatus;
+        return matchQ && matchB && matchD && matchR && matchS;
+      });
+
+      return `
+        ${renderTopBar()}
+        <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+          <!-- Header -->
+          <div class="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h1 class="text-xl font-bold text-aastu-navy">Registrar Administrator Dashboard</h1>
+              <p class="text-xs text-slate-600">Batch record organization, CSV student roster onboarding, workload analytics, and clearance periods.</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="openCsvImportModal()" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-aastu-teal hover:bg-aastu-navy text-white text-xs font-semibold shadow-xs transition">
+                <i data-lucide="upload" class="w-4 h-4"></i>
+                <span>Import Student Roster (CSV)</span>
+              </button>
+              <button onclick="exportFilteredCsv()" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white hover:bg-slate-50 border border-aastu-border text-aastu-navy text-xs font-semibold transition">
+                <i data-lucide="download" class="w-4 h-4"></i>
+                <span>Export Filtered CSV</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 4 KPI Cards -->
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="bg-white rounded-2xl p-4 border border-aastu-border shadow-xs">
+              <div class="text-xs font-semibold text-slate-500">Total Submitted</div>
+              <div class="text-2xl font-extrabold text-aastu-navy mt-1">${total}</div>
+            </div>
+            <div class="bg-white rounded-2xl p-4 border border-sky-200 shadow-xs">
+              <div class="text-xs font-semibold text-sky-700">Pending Review</div>
+              <div class="text-2xl font-extrabold text-sky-800 mt-1">${pending}</div>
+            </div>
+            <div class="bg-white rounded-2xl p-4 border border-red-200 shadow-xs">
+              <div class="text-xs font-semibold text-red-700">Rejected / Returned</div>
+              <div class="text-2xl font-extrabold text-red-700 mt-1">${rejRet}</div>
+            </div>
+            <div class="bg-white rounded-2xl p-4 border border-emerald-200 shadow-xs">
+              <div class="text-xs font-semibold text-emerald-700">Completed</div>
+              <div class="text-2xl font-extrabold text-emerald-700 mt-1">${completed}</div>
+            </div>
+          </div>
+
+          <!-- Multi-Criteria Batch Search & Filter Bar -->
+          <section class="bg-white rounded-2xl border border-aastu-border p-4 shadow-xs space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+              <input type="text" value="${escapeHtml(uiState.registrarSearch)}" oninput="updateRegFilter('registrarSearch', this.value)" placeholder="Search Student ID, Name, Ref..." class="px-3 py-2 rounded-xl border border-aastu-border text-xs focus:ring-2 focus:ring-aastu-teal outline-none" />
+              <select onchange="updateRegFilter('registrarBatch', this.value)" class="px-3 py-2 rounded-xl border border-aastu-border text-xs bg-white">
+                ${batches.map(b => `<option value="${escapeHtml(b)}" ${uiState.registrarBatch === b ? 'selected' : ''}>Batch: ${escapeHtml(b)}</option>`).join('')}
+              </select>
+              <select onchange="updateRegFilter('registrarDept', this.value)" class="px-3 py-2 rounded-xl border border-aastu-border text-xs bg-white">
+                ${depts.map(d => `<option value="${escapeHtml(d)}" ${uiState.registrarDept === d ? 'selected' : ''}>Dept: ${escapeHtml(d)}</option>`).join('')}
+              </select>
+              <select onchange="updateRegFilter('registrarReason', this.value)" class="px-3 py-2 rounded-xl border border-aastu-border text-xs bg-white">
+                <option value="All">Reason: All</option>
+                ${OFFICIAL_REASONS.map(r => `<option value="${r.id}" ${uiState.registrarReason === r.id ? 'selected' : ''}>${escapeHtml(r.name)}</option>`).join('')}
+              </select>
+              <select onchange="updateRegFilter('registrarStatus', this.value)" class="px-3 py-2 rounded-xl border border-aastu-border text-xs bg-white">
+                ${['All', 'Pending', 'Rejected', 'Returned', 'Completed'].map(s => `<option value="${s}" ${uiState.registrarStatus === s ? 'selected' : ''}>Status: ${s}</option>`).join('')}
+              </select>
+            </div>
+
+            <!-- Requests Table -->
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr class="bg-slate-50 border-b border-aastu-border text-xs uppercase text-slate-500">
+                    <th class="py-2.5 px-3">Ref No.</th>
+                    <th class="py-2.5 px-3">Student</th>
+                    <th class="py-2.5 px-3">Batch / Dept</th>
+                    <th class="py-2.5 px-3">Reason</th>
+                    <th class="py-2.5 px-3">Progress</th>
+                    <th class="py-2.5 px-3">Status</th>
+                    <th class="py-2.5 px-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${filtered.length === 0 ? `
+                    <tr><td colspan="7" class="py-6 text-center text-slate-500 text-xs">No matching clearance records found.</td></tr>
+                  ` : filtered.map(req => {
+                    const stu = getStudent(req.studentId) || {};
+                    const appCount = req.tasks.filter(t => t.status === 'Approved').length;
+                    return `
+                      <tr class="hover:bg-slate-50/70">
+                        <td class="py-2.5 px-3 font-bold text-aastu-navy text-xs">${escapeHtml(req.referenceNo)}</td>
+                        <td class="py-2.5 px-3">
+                          <div class="font-semibold text-xs text-slate-800">${escapeHtml(stu.fullName || req.studentId)}</div>
+                          <div class="text-[11px] text-slate-500">${escapeHtml(req.studentId)}</div>
+                        </td>
+                        <td class="py-2.5 px-3 text-xs text-slate-600">${escapeHtml(stu.batch)} | ${escapeHtml(stu.department)}</td>
+                        <td class="py-2.5 px-3 text-xs text-slate-700">${escapeHtml(getReason(req.reasonId).name)}</td>
+                        <td class="py-2.5 px-3 text-xs font-semibold text-aastu-slate">${appCount} / ${req.tasks.length} Off.</td>
+                        <td class="py-2.5 px-3">${statusBadge(req.overallStatus)}</td>
+                        <td class="py-2.5 px-3 text-right space-x-1.5">
+                          <button onclick="openInspectModal('${req.id}')" class="px-2.5 py-1 rounded-lg border border-aastu-border text-xs font-semibold text-aastu-navy hover:bg-slate-100">Inspect</button>
+                          ${req.overallStatus === 'Completed' ? `<button onclick="openCertificateModal('${req.id}')" class="px-2.5 py-1 rounded-lg bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800">Confirmation</button>` : ''}
+                        </td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- Bottom Grid: Office Workload Summary & Clearance Periods -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <!-- Office Workload Summary -->
+            <section class="lg:col-span-7 bg-white rounded-2xl border border-aastu-border p-5 shadow-xs">
+              <h2 class="text-sm font-bold text-aastu-navy mb-3">Office Workload Summary (All 7 Verification Offices)</h2>
+              <div class="space-y-3">
+                ${VERIFICATION_OFFICES.map(off => {
+                  let p = 0, a = 0, r = 0;
+                  state.requests.forEach(req => {
+                    const t = req.tasks.find(x => x.officeId === off.id);
+                    if (!t) return;
+                    if (t.status === 'Pending') p++;
+                    else if (t.status === 'Approved') a++;
+                    else r++;
+                  });
+                  const tot = p + a + r || 1;
+                  return `
+                    <div>
+                      <div class="flex justify-between text-xs mb-1">
+                        <span class="font-semibold text-slate-700">${escapeHtml(off.name)}</span>
+                        <span class="text-slate-500">Approved: <strong class="text-emerald-700">${a}</strong> | Pending: <strong class="text-sky-700">${p}</strong> | Rej/Ret: <strong class="text-red-700">${r}</strong></span>
+                      </div>
+                      <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden flex">
+                        <div class="bg-emerald-500 h-full" style="width:${(a/tot)*100}%"></div>
+                        <div class="bg-sky-500 h-full" style="width:${(p/tot)*100}%"></div>
+                        <div class="bg-red-500 h-full" style="width:${(r/tot)*100}%"></div>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </section>
+
+            <!-- Clearance Periods -->
+            <section class="lg:col-span-5 bg-white rounded-2xl border border-aastu-border p-5 shadow-xs">
+              <h2 class="text-sm font-bold text-aastu-navy mb-3">Clearance Periods Management</h2>
+              <div class="space-y-3">
+                ${state.periods.map(p => `
+                  <div class="p-3.5 rounded-xl bg-slate-50 border border-aastu-border flex items-center justify-between gap-3">
+                    <div>
+                      <div class="text-xs font-bold text-aastu-navy">${escapeHtml(p.name)}</div>
+                      <div class="mt-1">${statusBadge(p.status)}</div>
+                    </div>
+                    <button onclick="togglePeriodStatus('${p.id}')" class="px-3 py-1.5 rounded-lg border border-aastu-border bg-white hover:bg-slate-100 text-xs font-semibold text-aastu-navy">
+                      ${p.status === 'OPEN' ? 'Close Period' : 'Open Period'}
+                    </button>
+                  </div>
+                `).join('')}
+              </div>
+              <div class="mt-4 pt-3 border-t border-slate-100 text-xs text-slate-500">
+                Registered Students in Database: <strong class="text-aastu-navy">${state.students.length}</strong>
+              </div>
+            </section>
+          </div>
+        </main>
+      `;
+    }
+
+    function updateRegFilter(key, val) {
+      uiState[key] = val;
+      render();
+    }
+
+    function togglePeriodStatus(periodId) {
+      const p = state.periods.find(x => x.id === periodId);
+      if (!p) return;
+      p.status = p.status === 'OPEN' ? 'CLOSED' : 'OPEN';
+      appendAudit(currentUser.fullName, 'Registrar Administrator', 'PERIOD_UPDATED', p.name, `Changed status to ${p.status}`);
+      saveState();
+      showToast(`${p.name} is now ${p.status}.`, 'info');
+      render();
+    }
+
+    function openInspectModal(reqId) {
+      const req = state.requests.find(r => r.id === reqId);
+      if (!req) return;
+      const stu = getStudent(req.studentId) || {};
+      const hist = state.statusHistory.filter(h => h.requestRef === req.referenceNo);
+
+      openModal(`
+        <div class="p-6">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h3 class="text-lg font-bold text-aastu-navy">Inspect Request: ${escapeHtml(req.referenceNo)}</h3>
+              <p class="text-xs text-slate-500">${escapeHtml(stu.fullName)} (${escapeHtml(req.studentId)}) | ${escapeHtml(getReason(req.reasonId).name)}</p>
+            </div>
+            <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600 text-xl font-bold">&times;</button>
+          </div>
+          <div class="space-y-2 mb-4">
+            ${req.tasks.map(t => `
+              <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3 text-xs">
+                <div>
+                  <div class="font-bold text-aastu-navy">${escapeHtml(getOffice(t.officeId).name)}</div>
+                  <div class="text-slate-600 mt-0.5">${t.remarks ? escapeHtml(t.remarks) : 'Awaiting review'}</div>
+                </div>
+                <div class="text-right shrink-0">
+                  ${statusBadge(t.status)}
+                  <div class="text-[10px] text-slate-400 mt-1">${escapeHtml(t.updatedAt)}</div>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+          <div class="text-xs font-bold text-aastu-navy mb-2">Chronological StatusHistory</div>
+          <div class="space-y-1.5 max-h-36 overflow-y-auto mb-4">
+            ${hist.map(h => `
+              <div class="text-xs p-2 rounded-lg bg-white border border-slate-200">
+                <strong>${escapeHtml(h.timestamp)}</strong> | ${escapeHtml(h.officeName)}: ${escapeHtml(h.oldStatus)} to <strong>${escapeHtml(h.newStatus)}</strong> (${escapeHtml(h.actor)})
+              </div>
+            `).join('')}
+          </div>
+          <div class="flex justify-end">
+            <button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-aastu-navy text-white text-xs font-semibold">Close</button>
+          </div>
+        </div>
+      `);
+    }
+
+    function exportFilteredCsv() {
+      const rows = [['Reference No', 'Student ID', 'Full Name', 'Department', 'Batch', 'Reason', 'Overall Status', 'Submitted At']];
+      state.requests.forEach(req => {
+        const stu = getStudent(req.studentId) || {};
+        rows.push([
+          req.referenceNo, req.studentId, stu.fullName || '', stu.department || '',
+          stu.batch || '', getReason(req.reasonId).name, req.overallStatus, req.submittedAt
+        ]);
+      });
+      const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'AASTU_ClearanceFlow_Batch_Report.csv';
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Batch clearance report exported as CSV.', 'success');
+    }
+
+    // CSV Roster Import Modal
+    let pendingCsvRows = [];
+    function openCsvImportModal() {
+      pendingCsvRows = [];
+      openModal(`
+        <div class="p-6">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h3 class="text-lg font-bold text-aastu-navy">Import Student Roster (CSV)</h3>
+              <p class="text-xs text-slate-500">Self-contained student onboarding without external SIMS APIs.</p>
+            </div>
+            <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600 text-xl font-bold">&times;</button>
+          </div>
+          <div class="flex flex-wrap items-center gap-3 mb-4">
+            <input type="file" accept=".csv" onchange="handleCsvFileUpload(event)" class="text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-slate-100 file:text-aastu-navy file:font-semibold" />
+            <button onclick="loadSampleCsv()" class="px-3.5 py-2 rounded-xl bg-aastu-gold/15 border border-aastu-gold/40 text-aastu-navy text-xs font-semibold hover:bg-aastu-gold/25">
+              Load Sample AASTU Batch CSV
+            </button>
+          </div>
+          <div id="csv-preview-box" class="text-xs text-slate-500 p-4 rounded-xl bg-slate-50 border border-aastu-border mb-4">
+            Upload a .csv file (columns: studentId, fullName, department, batch, section) or click "Load Sample AASTU Batch CSV".
+          </div>
+          <div class="flex justify-end gap-3">
+            <button onclick="closeModal()" class="px-4 py-2 rounded-xl border border-aastu-border text-slate-700 text-xs font-semibold">Cancel</button>
+            <button id="csv-commit-btn" disabled onclick="commitCsvImport()" class="px-4 py-2 rounded-xl bg-aastu-teal disabled:opacity-40 text-white text-xs font-semibold">Import Valid Students</button>
+          </div>
+        </div>
+      `);
+    }
+
+    function parseCsvText(text) {
+      const lines = text.trim().split(/\r?\n/);
+      const parsed = [];
+      for (let i = 1; i < lines.length; i++) {
+        const cols = lines[i].split(',').map(c => c.trim().replace(/^"|"$/g, ''));
+        if (cols.length >= 4 && cols[0]) {
+          const exists = state.students.some(s => s.studentId.toLowerCase() === cols[0].toLowerCase());
+          parsed.push({
+            studentId: cols[0],
+            fullName: cols[1] || 'Unknown',
+            department: cols[2] || 'General Engineering',
+            batch: cols[3] || '2017 E.C.',
+            section: cols[4] || 'Section A',
+            duplicate: exists
+          });
+        }
+      }
+      pendingCsvRows = parsed;
+      const validCount = parsed.filter(r => !r.duplicate).length;
+      const box = document.getElementById('csv-preview-box');
+      box.innerHTML = `
+        <div class="font-semibold text-aastu-navy mb-2">Preview: ${parsed.length} rows parsed (${validCount} new, ${parsed.length - validCount} duplicates skipped)</div>
+        <div class="space-y-1 max-h-40 overflow-y-auto">
+          ${parsed.map(r => `
+            <div class="flex justify-between p-1.5 rounded ${r.duplicate ? 'bg-amber-50 text-amber-800' : 'bg-white border border-slate-200 text-slate-700'}">
+              <span><strong>${escapeHtml(r.studentId)}</strong> | ${escapeHtml(r.fullName)} (${escapeHtml(r.department)}, ${escapeHtml(r.batch)})</span>
+              <span class="font-semibold">${r.duplicate ? 'DUPLICATE' : 'READY'}</span>
+            </div>
+          `).join('')}
+        </div>
+      `;
+      document.getElementById('csv-commit-btn').disabled = validCount === 0;
+    }
+
+    function handleCsvFileUpload(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => parseCsvText(ev.target.result);
+      reader.readAsText(file);
+    }
+
+    function loadSampleCsv() {
+      const sample = [
+        'studentId,fullName,department,batch,section',
+        'ETS 0876/17,Lakin Awel,Software Engineering,2017 E.C.,Section A',
+        'ETS 1301/17,Abel Tesfaye,Mechanical Engineering,2017 E.C.,Section B',
+        'ETS 1345/17,Meron Kassahun,Software Engineering,2017 E.C.,Section A',
+        'ETS 1412/16,Yonas Alemu,Chemical Engineering,2016 E.C.,Section C'
+      ].join('\n');
+      parseCsvText(sample);
+    }
+
+    function commitCsvImport() {
+      const toAdd = pendingCsvRows.filter(r => !r.duplicate);
+      toAdd.forEach(r => {
+        state.students.push({
+          studentId: r.studentId, fullName: r.fullName, department: r.department,
+          batch: r.batch, section: r.section, status: 'Active'
+        });
+        state.users.push({
+          id: 'U_STU_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+          username: r.studentId, password: 'password123', fullName: r.fullName,
+          role: 'Student', studentId: r.studentId, officeId: null, active: true
+        });
+      });
+      appendAudit(currentUser.fullName, 'Registrar Administrator', 'ROSTER_IMPORTED', 'Student Table', `Imported ${toAdd.length} new regular undergraduate student records via CSV`);
+      saveState();
+      closeModal();
+      showToast(`Imported ${toAdd.length} new students into ClearanceFlow!`, 'success');
+      render();
+    }
+
+    /*************************************************************************
+     * 10. ROLE 4: SYSTEM ADMINISTRATOR CONSOLE
+     *************************************************************************/
+    function renderSystemAdminConsole() {
+      const q = uiState.auditSearch.toLowerCase();
+      const filteredLogs = state.auditLogs.filter(l =>
+        !q || l.actor.toLowerCase().includes(q) || l.action.toLowerCase().includes(q) || l.target.toLowerCase().includes(q) || l.details.toLowerCase().includes(q)
+      );
+
+      return `
+        ${renderTopBar()}
+        <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+          <!-- Prominent RBAC Security Banner -->
+          <div class="p-4 rounded-2xl bg-amber-50 border-2 border-amber-300 flex items-start gap-3">
+            <i data-lucide="shield-alert" class="w-5 h-5 text-amber-700 shrink-0 mt-0.5"></i>
+            <div class="text-xs sm:text-sm text-amber-950">
+              <strong class="font-bold">RBAC Policy Enforced:</strong> System Administrators manage user accounts, offices, and routing rules only and cannot approve, reject, or override clearance decisions.
+            </div>
+          </div>
+
+          <!-- Tabs -->
+          <div class="flex flex-wrap gap-2 border-b border-aastu-border pb-3">
+            <button onclick="setAdminTab('rules')" class="px-4 py-2 rounded-xl text-sm font-semibold transition ${uiState.adminTab === 'rules' ? 'bg-aastu-navy text-white' : 'bg-white text-slate-700 border border-aastu-border hover:bg-slate-50'}">
+              RequiredOffice Routing Matrix (FR-45)
+            </button>
+            <button onclick="setAdminTab('users')" class="px-4 py-2 rounded-xl text-sm font-semibold transition ${uiState.adminTab === 'users' ? 'bg-aastu-navy text-white' : 'bg-white text-slate-700 border border-aastu-border hover:bg-slate-50'}">
+              User Accounts (${state.users.length})
+            </button>
+            <button onclick="setAdminTab('audit')" class="px-4 py-2 rounded-xl text-sm font-semibold transition ${uiState.adminTab === 'audit' ? 'bg-aastu-navy text-white' : 'bg-white text-slate-700 border border-aastu-border hover:bg-slate-50'}">
+              Immutable AuditLog (${state.auditLogs.length})
+            </button>
+          </div>
+
+          <!-- Tab 1: RequiredOffice Routing Matrix -->
+          ${uiState.adminTab === 'rules' ? `
+            <section class="bg-white rounded-2xl border border-aastu-border p-5 shadow-xs">
+              <h2 class="text-base font-bold text-aastu-navy mb-1">Configurable RequiredOffice Routing Rules</h2>
+              <p class="text-xs text-slate-600 mb-4">Toggle which offices are required for each of the 6 official Form VPAA/REG/OF/007 clearance reasons. Changes take effect immediately for all future student requests.</p>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr class="bg-slate-50 border-b border-aastu-border text-aastu-navy">
+                      <th class="py-3 px-3 font-bold">Clearance Reason</th>
+                      ${VERIFICATION_OFFICES.map(o => `<th class="py-3 px-2 text-center font-bold">${escapeHtml(o.shortName)}</th>`).join('')}
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">
+                    ${OFFICIAL_REASONS.map(r => `
+                      <tr class="hover:bg-slate-50/70">
+                        <td class="py-3 px-3 font-semibold text-slate-800">${escapeHtml(r.name)}</td>
+                        ${VERIFICATION_OFFICES.map(o => {
+                          const checked = (state.requiredOffices[r.id] || []).includes(o.id);
+                          return `
+                            <td class="py-3 px-2 text-center">
+                              <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleRoutingRule('${r.id}', '${o.id}')" class="w-4 h-4 accent-aastu-teal cursor-pointer rounded" />
+                            </td>
+                          `;
+                        }).join('')}
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          ` : ''}
+
+          <!-- Tab 2: User Account Management -->
+          ${uiState.adminTab === 'users' ? `
+            <section class="bg-white rounded-2xl border border-aastu-border overflow-hidden shadow-xs">
+              <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr class="bg-slate-50 border-b border-aastu-border text-slate-500 uppercase">
+                      <th class="py-3 px-4">Full Name</th>
+                      <th class="py-3 px-4">Username / ID</th>
+                      <th class="py-3 px-4">Role</th>
+                      <th class="py-3 px-4">Office Assignment</th>
+                      <th class="py-3 px-4">Status</th>
+                      <th class="py-3 px-4 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">
+                    ${state.users.map(u => `
+                      <tr class="hover:bg-slate-50/70">
+                        <td class="py-2.5 px-4 font-semibold text-aastu-navy">${escapeHtml(u.fullName)}</td>
+                        <td class="py-2.5 px-4 font-mono text-slate-600">${escapeHtml(u.username)}</td>
+                        <td class="py-2.5 px-4">${escapeHtml(u.role)}</td>
+                        <td class="py-2.5 px-4 text-slate-500">${u.officeId ? escapeHtml(getOffice(u.officeId).name) : 'None'}</td>
+                        <td class="py-2.5 px-4">${statusBadge(u.active ? 'OPEN' : 'CLOSED').replace('OPEN', 'ACTIVE').replace('CLOSED', 'DEACTIVATED')}</td>
+                        <td class="py-2.5 px-4 text-right">
+                          ${u.id !== currentUser.id ? `
+                            <button onclick="toggleUserActive('${u.id}')" class="px-3 py-1 rounded-lg border border-aastu-border hover:bg-slate-100 font-semibold text-aastu-navy">
+                              ${u.active ? 'Deactivate' : 'Activate'}
+                            </button>
+                          ` : '<span class="text-slate-400">Current Session</span>'}
+                        </td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          ` : ''}
+
+          <!-- Tab 3: Immutable AuditLog Viewer -->
+          ${uiState.adminTab === 'audit' ? `
+            <section class="bg-white rounded-2xl border border-aastu-border p-5 shadow-xs space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <h2 class="text-base font-bold text-aastu-navy">Immutable System AuditLog (FR-44)</h2>
+                <input type="text" value="${escapeHtml(uiState.auditSearch)}" oninput="updateAuditSearch(this.value)" placeholder="Filter by actor, action, target..." class="px-3 py-1.5 rounded-xl border border-aastu-border text-xs w-64 focus:ring-2 focus:ring-aastu-teal outline-none" />
+              </div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr class="bg-slate-50 border-b border-aastu-border text-slate-500 uppercase">
+                      <th class="py-2.5 px-3">Timestamp</th>
+                      <th class="py-2.5 px-3">Actor & Role</th>
+                      <th class="py-2.5 px-3">Action</th>
+                      <th class="py-2.5 px-3">Target</th>
+                      <th class="py-2.5 px-3">Details</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">
+                    ${filteredLogs.map(l => `
+                      <tr class="hover:bg-slate-50/70">
+                        <td class="py-2.5 px-3 text-slate-500 whitespace-nowrap">${escapeHtml(l.timestamp)}</td>
+                        <td class="py-2.5 px-3"><strong>${escapeHtml(l.actor)}</strong> <span class="text-slate-400">(${escapeHtml(l.role)})</span></td>
+                        <td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded bg-slate-100 font-mono font-semibold text-aastu-navy">${escapeHtml(l.action)}</span></td>
+                        <td class="py-2.5 px-3 font-medium text-slate-700">${escapeHtml(l.target)}</td>
+                        <td class="py-2.5 px-3 text-slate-600">${escapeHtml(l.details)}</td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          ` : ''}
+        </main>
+      `;
+    }
+
+    function setAdminTab(tab) {
+      uiState.adminTab = tab;
+      render();
+    }
+
+    function updateAuditSearch(val) {
+      uiState.auditSearch = val;
+      render();
+    }
+
+    function toggleRoutingRule(reasonId, officeId) {
+      const list = state.requiredOffices[reasonId] || [];
+      const exists = list.includes(officeId);
+      state.requiredOffices[reasonId] = exists ? list.filter(id => id !== officeId) : [...list, officeId];
+      appendAudit(
+        currentUser.fullName, 'System Administrator', 'RULE_UPDATED',
+        `${getReason(reasonId).name} -> ${getOffice(officeId).shortName}`,
+        exists ? 'Removed office from required routing' : 'Added office to required routing'
+      );
+      saveState();
+      showToast(`Routing rule updated for ${getReason(reasonId).name}.`, 'success');
+      render();
+    }
+
+    function toggleUserActive(userId) {
+      const u = state.users.find(x => x.id === userId);
+      if (!u) return;
+      u.active = !u.active;
+      appendAudit(currentUser.fullName, 'System Administrator', 'ACCOUNT_UPDATED', u.username, `Account ${u.active ? 'activated' : 'deactivated'}`);
+      saveState();
+      showToast(`Account ${u.username} ${u.active ? 'activated' : 'deactivated'}.`, 'info');
+      render();
+    }
+
+    /*************************************************************************
+     * 11. MAIN RENDER LOOP & NETWORK LISTENERS
+     *************************************************************************/
+    function render() {
+      const app = document.getElementById('app');
+      if (!currentUser) {
+        app.innerHTML = renderLoginScreen();
+      } else if (currentUser.role === 'Student') {
+        app.innerHTML = renderStudentPortal();
+      } else if (currentUser.role === 'Clearance Office Employee') {
+        app.innerHTML = renderOfficeWorkspace();
+      } else if (currentUser.role === 'Registrar Administrator') {
+        app.innerHTML = renderRegistrarDashboard();
+      } else if (currentUser.role === 'System Administrator') {
+        app.innerHTML = renderSystemAdminConsole();
+      }
+      if (window.lucide) lucide.createIcons();
+    }
+
+    window.addEventListener('online', () => { showToast('Back online.', 'info'); render(); });
+    window.addEventListener('offline', () => { showToast('Offline mode active. Changes are saved locally.', 'warning'); render(); });
+
+    // Initial render
+    render();
+  </script>
+</body>
+</html>
